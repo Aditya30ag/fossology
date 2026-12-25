@@ -1485,12 +1485,13 @@ void agent_fail_event_pid(scheduler_t* scheduler, void* arg)
  *
  * Calls agent_list() and print evert agent attached to the scheduler.
  * @param scheduler the scheduler to which agent is attached
- * @param ostr Stream to write info to
+ * @param ostr Stream to write info to, its reference is released by this function
  */
 void list_agents_event(scheduler_t* scheduler, GOutputStream* ostr)
 {
   g_tree_foreach(scheduler->meta_agents, (GTraverseFunc) agent_list, ostr);
   g_output_stream_write(ostr, "\nend\n", 5, NULL, NULL);
+  g_object_unref(ostr);
 }
 
 /* ************************************************************************** */

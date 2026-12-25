@@ -267,7 +267,8 @@ void job_verbose_event(scheduler_t* scheduler, job_t* job)
  * that the status was requested for (job status).
  *
  * @param scheduler  the scheduler this event is called on
- * @param params     the g_output_stream and possibly the jq_pk of the job
+ * @param params     the g_output_stream and possibly the jq_pk of the job. The
+ *                   reference to the stream is released by this function
  */
 void job_status_event(scheduler_t* scheduler, arg_int* params)
 {
@@ -303,6 +304,7 @@ void job_status_event(scheduler_t* scheduler, arg_int* params)
   }
 
   g_output_stream_write(params->first, end, sizeof(end), NULL, NULL);
+  g_object_unref(params->first);
   g_free(params);
 }
 

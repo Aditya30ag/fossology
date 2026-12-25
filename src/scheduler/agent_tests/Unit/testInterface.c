@@ -553,6 +553,66 @@ void test_sending_agents()
   scheduler_destroy(scheduler);
 }
 
+/**
+ * \brief Test for a client which disconnects before its request is answered
+ * \test
+ * -# Initialize scheduler and interface
+ * -# For the \b status and \b agents messages:
+ *     -# Send the message on a new connection and close it, without running the
+ *        event that writes the answer
+ *     -# Wait for the scheduler to drop the connection. The event should be the
+ *        only one left with a reference to the output stream
+ *     -# Run the event, it should release the stream
+ */
+void test_client_disconnect()
+{
+  const char* commands[] = {"status", "agents"};
+  char buffer[1024];
+  int soc;
+  int i, wait;
+  ssize_t result;
+  event_t* event;
+  GObject* stream;
+  gpointer weak;
+  log_t* old_log = main_log;
+
+  // create data structures
+  CREATE_INTERFACE(scheduler);
+
+  // the status contains the name of the main log
+  main_log = log_new("stdout", "test", getpid());
+
+  for(i = 0; i < 2; i++)
+  {
+    snprintf(buffer, sizeof(buffer), "%d", scheduler->i_port);
+    soc = socket_connect("localhost", buffer);
+    FO_ASSERT_TRUE_FATAL(soc);
+
+    SEND_RECEIVE(commands[i], 9, "received\n");
+    event = g_async_queue_pop(event_loop_get()->queue);
+    stream = (i == 0) ? ((arg_int*)event->argument)->first : event->argument;
+
+    // one reference of the connection, one of the event
+    FO_ASSERT_EQUAL_FATAL(g_atomic_int_get(&stream->ref_count), 2);
+
+    weak = stream;
+    g_object_add_weak_pointer(stream, &weak);
+    close(soc);
+    for(wait = 0; wait < 200 && g_atomic_int_get(&stream->ref_count) > 1; wait++)
+      g_usleep(10000);
+
+    FO_ASSERT_EQUAL_FATAL(g_atomic_int_get(&stream->ref_count), 1);
+
+    ((void(*)(scheduler_t*, void*))event->func)(scheduler, event->argument);
+    FO_ASSERT_PTR_NULL(weak);
+  }
+
+  log_destroy(main_log);
+  main_log = old_log;
+  interface_destroy(scheduler);
+  scheduler_destroy(scheduler);
+}
+
 /* ************************************************************************** */
 /* **** suite declaration *************************************************** */
 /* ************************************************************************** */
@@ -573,6 +633,7 @@ CU_TestInfo tests_interface_thread[] =
     {"Test sending \"kill\"",   test_sending_kill   },
     {"Test sending \"pause\"",  test_sending_pause  },
     {"Test sending \"status\"", test_sending_reload },
+    {"Test client disconnect",  test_client_disconnect },
     CU_TEST_INFO_NULL
 };
 

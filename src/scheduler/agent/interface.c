@@ -304,7 +304,9 @@ void interface_thread(interface_connection* conn, scheduler_t* scheduler)
      */
     else if(strcmp(cmd, "agents") == 0)
     {
-      event_signal(list_agents_event, conn->ostr);
+      /* the client may disconnect before the event runs, so the event needs its
+       * own reference to the stream. It is released by list_agents_event() */
+      event_signal(list_agents_event, g_object_ref(conn->ostr));
     }
 
     /* command: "status [job_id]"
@@ -322,7 +324,9 @@ void interface_thread(interface_connection* conn, scheduler_t* scheduler)
       arg1 = g_match_info_fetch(regex_match, 3);
 
       params = g_new0(arg_int, 1);
-      params->first = conn->ostr;
+      /* the client may disconnect before the event runs, so the event needs its
+       * own reference to the stream. It is released by job_status_event() */
+      params->first = g_object_ref(conn->ostr);
       params->second = (arg1 == NULL) ? 0 : atoi(arg1);
       event_signal(job_status_event, params);
 
